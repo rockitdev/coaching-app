@@ -584,8 +584,8 @@
   font-size: 1rem;
   cursor: pointer;
   padding: 4px;
-  min-height: 36px;
-  min-width: 36px;
+  min-height: 44px;
+  min-width: 44px;
   border-radius: var(--r-sm);
   display: flex;
   align-items: center;
@@ -913,6 +913,25 @@
 .rt-help-row { display: flex; align-items: center; gap: var(--sp-md); }
 .rt-help-row dt { width: 120px; flex-shrink: 0; }
 .rt-help-row dd { margin: 0; color: var(--text-med); font-size: var(--text-sm); }
+
+/* ============================================================
+   Focus rings — visible keyboard / assistive-tech focus
+   ============================================================ */
+.rt-exit-btn:focus-visible,
+.rt-panel-toggle:focus-visible,
+.rt-tbtn:focus-visible,
+.rt-speed-btn:focus-visible,
+.rt-tag-btn:focus-visible,
+.rt-events-close:focus-visible,
+.rt-event-item:focus-visible,
+.rt-picker-skip:focus-visible,
+.rt-picker-btn:focus-visible,
+.rt-action-btn:focus-visible,
+.rt-add-type-confirm:focus-visible,
+.rt-add-type-cancel:focus-visible {
+  outline: 2.5px solid var(--accent-hi);
+  outline-offset: 2px;
+}
 
 /* ============================================================
    iPad landscape tweaks
