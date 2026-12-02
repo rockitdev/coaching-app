@@ -554,20 +554,53 @@
 
 /* ============================================================
    Events panel (right side on landscape)
+   Two-page sliding layout: list page ↔ detail editor page
    ============================================================ */
 .rt-events-panel {
   width: 264px;
   min-width: 220px;
   max-width: 300px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;   /* pages sit side-by-side horizontally */
   background: var(--bg-surface);
   border-left: 1px solid var(--border-default);
   flex-shrink: 0;
-  overflow: hidden;
+  overflow: hidden;      /* clips the off-screen page */
+  position: relative;
 }
 
-/* On portrait / narrow screens: slide over */
+/* Each page fills the full panel (absolutely laid out in the flex row) */
+.rt-panel-page {
+  /* Both pages are always rendered; we slide them with translateX */
+  flex: 0 0 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Default state: list visible (translateX 0), detail off-screen right */
+.rt-panel-list-page {
+  transform: translateX(0);
+}
+.rt-panel-detail-page {
+  transform: translateX(0);  /* absolute sibling already shifts it via margin */
+  /* Position the detail page to the right of the list page */
+  position: absolute;
+  inset: 0;
+  transform: translateX(100%);
+  background: var(--bg-surface);
+}
+
+/* Detail-open state: list slides left, detail slides in */
+.rt-events-panel.detail-open .rt-panel-list-page {
+  transform: translateX(-100%);
+}
+.rt-events-panel.detail-open .rt-panel-detail-page {
+  transform: translateX(0);
+}
+
+/* On portrait / narrow screens: slide over as before */
 @media (max-width: 700px) {
   .rt-events-panel {
     position: absolute;
@@ -803,18 +836,146 @@
 .rt-toast-error { border-color: var(--danger); color: #ffb4b4; }
 
 /* ============================================================
-   Inline player attach strip — replaces the old modal picker
+   Detail editor sheet — lives in the right panel (page 2)
    ============================================================ */
-.rt-attach-strip {
-  background: var(--bg-raised);
-  border-top: 1px solid var(--border-default);
-  padding: var(--sp-sm) var(--sp-md);
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-sm);
+
+/* Sheet header: "← Events" back button + event name */
+.rt-sheet-header {
+  border-bottom: 2px solid var(--amber);
 }
 
+.rt-sheet-back-btn {
+  background: transparent;
+  border: none;
+  color: var(--ice);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  min-height: 36px;
+  flex-shrink: 0;
+  transition: background 0.1s;
+}
+.rt-sheet-back-btn:hover {
+  background: var(--bg-interactive);
+  color: var(--text-high);
+}
+
+.rt-sheet-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--amber);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Scrollable content area */
+.rt-sheet-content {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: var(--sp-sm) 0;
+}
+
+/* Timestamp row */
+.rt-sheet-ts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px var(--sp-md);
+  margin-bottom: 2px;
+}
+.rt-sheet-ts-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-med);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.rt-sheet-ts-val {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--ice);
+}
+
+/* Field rows: label above, control below */
+.rt-sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-sm) var(--sp-md);
+  border-top: 1px solid var(--border-subtle);
+}
+.rt-sheet-field-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-med);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+/* Make segmented controls fill the panel width */
+.rt-sheet-field .rt-segmented {
+  width: 100%;
+}
+.rt-sheet-field .rt-segmented .rt-seg-btn {
+  flex: 1;
+}
+
+/* Retime + undo row */
+.rt-sheet-actions {
+  display: flex;
+  gap: 6px;
+  padding: var(--sp-sm) var(--sp-md);
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+.rt-sheet-actions .rt-mini-btn {
+  flex: 1;
+  justify-content: center;
+  font-size: var(--text-xs);
+  padding: 0 6px;
+}
+
+/* Shot details inside the sheet */
+.rt-sheet-shot {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Section label for players */
+.rt-sheet-section-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-med);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: var(--sp-sm) var(--sp-md) 4px;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 2px;
+}
+
+/* Player picker grid in the sheet */
+.rt-sheet-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 var(--sp-md) var(--sp-md);
+}
+
+/* ============================================================
+   Legacy attach-strip — kept for reference; now unused
+   (rt-attach-strip no longer rendered; styles below can be
+   removed in a future cleanup pass)
+   ============================================================ */
 .rt-attach-head {
   display: flex;
   align-items: center;
