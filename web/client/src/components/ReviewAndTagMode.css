@@ -971,38 +971,6 @@
   padding: 0 var(--sp-md) var(--sp-md);
 }
 
-/* ============================================================
-   Legacy attach-strip — kept for reference; now unused
-   (rt-attach-strip no longer rendered; styles below can be
-   removed in a future cleanup pass)
-   ============================================================ */
-.rt-attach-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-sm);
-  flex-wrap: wrap;
-}
-
-.rt-attach-label {
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--text-med);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-}
-
-.rt-attach-event {
-  font-size: var(--text-base);
-  font-weight: 700;
-  color: var(--amber);
-}
-
-.rt-attach-actions {
-  margin-left: auto;
-  display: flex;
-  gap: 6px;
-}
-
 .rt-mini-btn {
   display: flex;
   align-items: center;
@@ -1023,14 +991,6 @@
   margin: 0;
   color: var(--text-low);
   font-size: var(--text-sm);
-}
-
-.rt-attach-players {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 120px;
-  overflow-y: auto;
 }
 
 .rt-picker-btn {
