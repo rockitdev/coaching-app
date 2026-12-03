@@ -351,6 +351,12 @@ export default function ReviewAndTagMode() {
 
   const lastTag = events.find((e) => e.id === lastTagId) ?? null;
 
+  // Auto-open the right panel whenever a tag is selected so the detail sheet
+  // is immediately visible (even if the user had collapsed the panel).
+  useEffect(() => {
+    if (lastTagId !== null) setEventsOpen(true);
+  }, [lastTagId]);
+
   // Player toggles save immediately, so nothing is lost if the strip is
   // dismissed or the next tag replaces it.
   async function toggleLastTagPlayer(playerId: number) {
@@ -777,85 +783,6 @@ export default function ReviewAndTagMode() {
             </div>
           </div>
 
-          {/* Inline player attach for the last tag - non-modal, video keeps playing */}
-          {lastTag && (
-            <div className="rt-attach-strip">
-              <div className="rt-attach-head">
-                <span className="rt-attach-label">Last tag</span>
-                <span className="rt-attach-event">
-                  {lastTag.event_type_name}
-                  {' · '}<span className="rt-mono">{formatTime(lastTag.timestamp)}</span>
-                </span>
-                <div className="rt-segmented rt-segmented-sm" role="group" aria-label="Team on last tag">
-                  {(['us', 'them'] as Team[]).map((t) => (
-                    <button
-                      key={t}
-                      className={`rt-seg-btn team-${t}${lastTag.team === t ? ' active' : ''}`}
-                      onClick={() => setLastTagTeam(t)}
-                      aria-pressed={lastTag.team === t}
-                    >
-                      {t === 'us' ? 'Us' : 'Them'}
-                    </button>
-                  ))}
-                </div>
-                <div className="rt-segmented rt-segmented-sm" role="group" aria-label="Period on last tag">
-                  {PERIODS.map((p) => (
-                    <button
-                      key={p}
-                      className={`rt-seg-btn${lastTag.period === p ? ' active' : ''}`}
-                      onClick={() => setLastTagPeriod(p)}
-                      aria-pressed={lastTag.period === p}
-                      title="Change period (later tags in the same period follow)"
-                    >
-                      {periodLabel(p)}
-                    </button>
-                  ))}
-                </div>
-                {numberEntry !== null && (
-                  <span className="rt-number-entry" role="status">
-                    #{numberEntry}<span className="rt-caret" /> <span className="rt-number-hint">Enter to add · Esc</span>
-                  </span>
-                )}
-                <div className="rt-attach-actions">
-                  <button className="rt-mini-btn" onClick={() => retimeLastTag(-RETIME_STEP)} title="Move tag 0.5s earlier (-)">
-                    −0.5s
-                  </button>
-                  <button className="rt-mini-btn" onClick={() => retimeLastTag(RETIME_STEP)} title="Move tag 0.5s later (=)">
-                    +0.5s
-                  </button>
-                  <button className="rt-mini-btn" onClick={undo} title="Undo (Z)">
-                    <UndoIcon size={16} /> Undo <kbd className="rt-kbd">Z</kbd>
-                  </button>
-                  <button className="rt-mini-btn" onClick={() => setLastTagId(null)} aria-label="Close player strip (Esc)">
-                    <CloseIcon size={16} />
-                  </button>
-                </div>
-              </div>
-              {isShot(eventTypes, lastTag.event_type_id) && (
-                <ShotDetailsEditor value={lastTag} team={lastTag.team} onChange={updateLastTagShot} compact />
-              )}
-              {players.length === 0 ? (
-                <p className="rt-attach-empty">No players in roster yet.</p>
-              ) : (
-                <div className="rt-attach-players" role="group" aria-label="Players on this event">
-                  {players.map((p) => {
-                    const on = lastTag.players.some((lp) => lp.id === p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        className={`rt-picker-btn${on ? ' selected' : ''}`}
-                        onClick={() => toggleLastTagPlayer(p.id)}
-                        aria-pressed={on}
-                      >
-                        {playerLabel(p)}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Tag pad - every type visible, hotkey on each button */}
           <div className="rt-tag-strip">
             <div className="rt-capture-bar">
@@ -946,70 +873,190 @@ export default function ReviewAndTagMode() {
           </div>
         </div>
 
-        {/* Collapsible events panel */}
+        {/* Collapsible events panel — two-page slide: list ↔ detail editor */}
         {eventsOpen && (
-          <div className="rt-events-panel">
-            <div className="rt-events-header">
-              <span>Tagged ({events.length})</span>
-              <button
-                className="rt-events-close"
-                onClick={() => setEventsOpen(false)}
-                aria-label="Hide events panel"
-              >
-                <CloseIcon size={16} />
-              </button>
-            </div>
-            {zones.length > 0 && (
-              <div className="rt-zone-totals" title="Time in each zone, worked out from your tags">
-                <span><span className="rt-zone-key rt-zone-oz" />OZ {formatTime(totals.oz)}</span>
-                <span><span className="rt-zone-key rt-zone-nz" />NZ {formatTime(totals.nz)}</span>
-                <span><span className="rt-zone-key rt-zone-dz" />DZ {formatTime(totals.dz)}</span>
+          <div className={`rt-events-panel${lastTagId !== null ? ' detail-open' : ''}`}>
+
+            {/* ── Page 1: tagged events list ── */}
+            <div className="rt-panel-page rt-panel-list-page">
+              <div className="rt-events-header">
+                <span>Tagged ({events.length})</span>
+                <button
+                  className="rt-events-close"
+                  onClick={() => setEventsOpen(false)}
+                  aria-label="Hide events panel"
+                >
+                  <CloseIcon size={16} />
+                </button>
               </div>
-            )}
-            <div className="rt-events-list">
-              {sortedEvents.length === 0 ? (
-                <div className="rt-events-empty">
-                  Tap a tag button or press its key to create events.
+              {zones.length > 0 && (
+                <div className="rt-zone-totals" title="Time in each zone, worked out from your tags">
+                  <span><span className="rt-zone-key rt-zone-oz" />OZ {formatTime(totals.oz)}</span>
+                  <span><span className="rt-zone-key rt-zone-nz" />NZ {formatTime(totals.nz)}</span>
+                  <span><span className="rt-zone-key rt-zone-dz" />DZ {formatTime(totals.dz)}</span>
                 </div>
-              ) : (
-                sortedEvents.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className={`rt-event-row${ev.id === currentEventId ? ' current' : ''}${ev.id === lastTagId ? ' last' : ''}`}
-                  >
-                    <button
-                      className="rt-event-item"
-                      onClick={() => seekToEvent(ev.timestamp)}
-                      aria-label={`${ev.event_type_name} at ${formatTime(ev.timestamp)}`}
+              )}
+              <div className="rt-events-list">
+                {sortedEvents.length === 0 ? (
+                  <div className="rt-events-empty">
+                    Tap a tag button or press its key to create events.
+                  </div>
+                ) : (
+                  sortedEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className={`rt-event-row${ev.id === currentEventId ? ' current' : ''}${ev.id === lastTagId ? ' last' : ''}`}
                     >
-                      <span className={`rt-ev-team${ev.team ? ` team-${ev.team}` : ''}`} aria-label={ev.team ?? 'no team'} />
-                      <span className="rt-ev-ts">{formatTime(ev.timestamp)}</span>
-                      <span className="rt-ev-type">{ev.event_type_name}</span>
-                      {ev.period !== null && <span className="rt-ev-period">{periodLabel(ev.period)}</span>}
-                      {ev.players.length > 0 && (
-                        <span className="rt-ev-players">
-                          {ev.players.map(playerLabel).join(', ')}
-                        </span>
-                      )}
+                      <button
+                        className="rt-event-item"
+                        onClick={() => seekToEvent(ev.timestamp)}
+                        aria-label={`${ev.event_type_name} at ${formatTime(ev.timestamp)}`}
+                      >
+                        <span className={`rt-ev-team${ev.team ? ` team-${ev.team}` : ''}`} aria-label={ev.team ?? 'no team'} />
+                        <span className="rt-ev-ts">{formatTime(ev.timestamp)}</span>
+                        <span className="rt-ev-type">{ev.event_type_name}</span>
+                        {ev.period !== null && <span className="rt-ev-period">{periodLabel(ev.period)}</span>}
+                        {ev.players.length > 0 && (
+                          <span className="rt-ev-players">
+                            {ev.players.map(playerLabel).join(', ')}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        className="rt-ev-action"
+                        onClick={() => setLastTagId(ev.id)}
+                        aria-label={`Edit players on ${ev.event_type_name} at ${formatTime(ev.timestamp)}`}
+                        title="Edit players, team, period, time"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="rt-ev-action rt-ev-delete"
+                        onClick={() => deleteEvent(ev)}
+                        aria-label={`Delete ${ev.event_type_name} at ${formatTime(ev.timestamp)}`}
+                        title="Delete (Z to undo)"
+                      >
+                        <CloseIcon size={14} />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* ── Page 2: detail editor sheet (slides in from the right) ── */}
+            <div className="rt-panel-page rt-panel-detail-page" role="region" aria-label="Tag detail editor">
+              {/* Sheet header */}
+              <div className="rt-events-header rt-sheet-header">
+                <button
+                  className="rt-sheet-back-btn"
+                  onClick={() => setLastTagId(null)}
+                  aria-label="Back to events list"
+                >
+                  ← Events
+                </button>
+                {lastTag && (
+                  <span className="rt-sheet-title">
+                    <span className={`rt-ev-team${lastTag.team ? ` team-${lastTag.team}` : ''}`} />
+                    {lastTag.event_type_name}
+                  </span>
+                )}
+              </div>
+
+              {lastTag && (
+                <div className="rt-sheet-content">
+                  {/* Timestamp */}
+                  <div className="rt-sheet-ts">
+                    <span className="rt-sheet-ts-label">Time</span>
+                    <span className="rt-mono rt-sheet-ts-val">{formatTime(lastTag.timestamp)}</span>
+                  </div>
+
+                  {/* Team */}
+                  <div className="rt-sheet-field">
+                    <span className="rt-sheet-field-label">Team</span>
+                    <div className="rt-segmented rt-segmented-sm" role="group" aria-label="Team on this tag">
+                      {(['us', 'them'] as Team[]).map((t) => (
+                        <button
+                          key={t}
+                          className={`rt-seg-btn team-${t}${lastTag.team === t ? ' active' : ''}`}
+                          onClick={() => setLastTagTeam(t)}
+                          aria-pressed={lastTag.team === t}
+                        >
+                          {t === 'us' ? 'Us' : 'Them'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Period */}
+                  <div className="rt-sheet-field">
+                    <span className="rt-sheet-field-label">Period</span>
+                    <div className="rt-segmented rt-segmented-sm" role="group" aria-label="Period on this tag">
+                      {PERIODS.map((p) => (
+                        <button
+                          key={p}
+                          className={`rt-seg-btn${lastTag.period === p ? ' active' : ''}`}
+                          onClick={() => setLastTagPeriod(p)}
+                          aria-pressed={lastTag.period === p}
+                          title="Change period (later tags in the same period follow)"
+                        >
+                          {periodLabel(p)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Retime + undo */}
+                  <div className="rt-sheet-actions">
+                    <button className="rt-mini-btn" onClick={() => retimeLastTag(-RETIME_STEP)} title="Move tag 0.5s earlier (-)">
+                      −0.5s
                     </button>
-                    <button
-                      className="rt-ev-action"
-                      onClick={() => setLastTagId(ev.id)}
-                      aria-label={`Edit players on ${ev.event_type_name} at ${formatTime(ev.timestamp)}`}
-                      title="Edit players, team, period, time"
-                    >
-                      Edit
+                    <button className="rt-mini-btn" onClick={() => retimeLastTag(RETIME_STEP)} title="Move tag 0.5s later (=)">
+                      +0.5s
                     </button>
-                    <button
-                      className="rt-ev-action rt-ev-delete"
-                      onClick={() => deleteEvent(ev)}
-                      aria-label={`Delete ${ev.event_type_name} at ${formatTime(ev.timestamp)}`}
-                      title="Delete (Z to undo)"
-                    >
-                      <CloseIcon size={14} />
+                    <button className="rt-mini-btn" onClick={undo} title="Undo (Z)">
+                      <UndoIcon size={16} /> Undo <kbd className="rt-kbd">Z</kbd>
                     </button>
                   </div>
-                ))
+
+                  {/* Jersey number entry feedback */}
+                  {numberEntry !== null && (
+                    <div className="rt-sheet-field">
+                      <span className="rt-number-entry" role="status">
+                        #{numberEntry}<span className="rt-caret" /> <span className="rt-number-hint">Enter to add · Esc</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Shot details (if applicable) */}
+                  {isShot(eventTypes, lastTag.event_type_id) && (
+                    <div className="rt-sheet-shot">
+                      <ShotDetailsEditor value={lastTag} team={lastTag.team} onChange={updateLastTagShot} compact />
+                    </div>
+                  )}
+
+                  {/* Players */}
+                  <div className="rt-sheet-section-label">Players</div>
+                  {players.length === 0 ? (
+                    <p className="rt-attach-empty">No players in roster yet.</p>
+                  ) : (
+                    <div className="rt-sheet-players" role="group" aria-label="Players on this event">
+                      {players.map((p) => {
+                        const on = lastTag.players.some((lp) => lp.id === p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            className={`rt-picker-btn${on ? ' selected' : ''}`}
+                            onClick={() => toggleLastTagPlayer(p.id)}
+                            aria-pressed={on}
+                          >
+                            {playerLabel(p)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>

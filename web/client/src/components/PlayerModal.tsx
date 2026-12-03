@@ -72,8 +72,23 @@ export default function PlayerModal({ title, player, open, onClose, onSave }: Pr
               inputMode="numeric"
               placeholder="#"
               value={number}
-              onChange={(e) => setNumber(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
-              onKeyDown={handleKey}
+              onChange={(e) => setNumber(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter / Escape handled by the existing handler
+                if (e.key === 'Enter') { handleSave(); return; }
+                if (e.key === 'Escape') { onClose(); return; }
+                // Allow control / navigation keys (Backspace, Delete, arrows…)
+                if (e.key.length > 1 || e.ctrlKey || e.metaKey) return;
+                // Block any non-digit character before it enters the DOM so the
+                // controlled value never changes length — this prevents the caret
+                // from jumping to the end after a React re-render transforms the
+                // value via .replace()/.slice().
+                if (!/^[0-9]$/.test(e.key)) { e.preventDefault(); return; }
+                // Enforce the 2-digit max: block when full and nothing is selected
+                const inp = e.currentTarget;
+                const selLen = (inp.selectionEnd ?? 0) - (inp.selectionStart ?? 0);
+                if (inp.value.length >= 2 && selLen === 0) { e.preventDefault(); }
+              }}
             />
           </div>
           <div className="form-group" style={{ flex: 1 }}>
