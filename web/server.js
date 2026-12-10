@@ -7,6 +7,7 @@ const Database = require('better-sqlite3');
 const multer = require('multer');
 const { createThumbnailService } = require('./thumbnails');
 const { createExportService } = require('./exports');
+const { canonicalVideoName: _canonicalVideoName } = require('./filename-helpers');
 
 // ---------------------------------------------------------------------------
 // Config
@@ -262,10 +263,31 @@ function getExt(filename) {
   return path.extname(filename).toLowerCase().replace(/^\./, '');
 }
 
+// ---------------------------------------------------------------------------
+// Canonical video filename helper (server-side wrapper — injects DB + fs)
+// ---------------------------------------------------------------------------
+
+/**
+ * Compute a canonical video basename, de-collided against the DB and
+ * the filesystem.  Pure logic lives in ./filename-helpers.js.
+ */
+function canonicalVideoName({ teamName, subSeason, gameDate, originalBasename, ext }) {
+  return _canonicalVideoName({
+    teamName,
+    subSeason,
+    gameDate,
+    originalBasename,
+    ext,
+    inDb:   (name) => !!db.prepare('SELECT 1 FROM videos WHERE file_path = ?').get(name),
+    onDisk: (name) => fs.existsSync(path.join(VIDEO_DIR, name)),
+  });
+}
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, VIDEO_DIR),
   filename: (_req, file, cb) => {
-    // Prefix with timestamp to avoid collisions on duplicate filenames
+    // Write a temporary unique name; the route handler renames to the
+    // canonical name once req.body fields are available.
     const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
     cb(null, `${Date.now()}_${safe}`);
   },
@@ -540,22 +562,56 @@ app.post('/api/upload', (req, res) => {
       return res.status(400).json({ error: 'No file received' });
     }
 
-    // Store only the basename as file_path (the server knows where to find it)
-    const filePath = req.file.filename;
     const gameDate = (req.body.game_date || '').trim() || null;
     const competitionId = req.body.competition_id ? parseInt(req.body.competition_id, 10) || null : null;
     const teamId = parseTeamId(req.body.team_id);
 
+    // Look up team and competition names so we can build a human-readable
+    // canonical filename.  (req.body fields are available here because multer
+    // has finished writing the temp file; they were NOT available inside
+    // multer's filename callback.)
+    const teamRow = teamId !== null
+      ? db.prepare('SELECT name FROM teams WHERE id = ?').get(teamId)
+      : null;
+    const teamName = teamRow ? teamRow.name : null;
+
+    const competitionRow = competitionId !== null
+      ? db.prepare('SELECT name FROM competitions WHERE id = ?').get(competitionId)
+      : null;
+    const subSeason = competitionRow ? competitionRow.name : null;
+
+    const ext = getExt(req.file.originalname);
+    const finalName = canonicalVideoName({
+      teamName,
+      subSeason,
+      gameDate,
+      originalBasename: req.file.originalname,
+      ext,
+    });
+
+    // Rename the multer temp file to the canonical name (same directory).
+    const tempPath = path.join(VIDEO_DIR, req.file.filename);
+    const finalPath = path.join(VIDEO_DIR, finalName);
+
     try {
-      const existing = db.prepare('SELECT id, file_path, game_date, competition_id, team_id FROM videos WHERE file_path = ?').get(filePath);
+      fs.renameSync(tempPath, finalPath);
+    } catch (renameErr) {
+      // Best-effort cleanup of the temp file; then surface the error.
+      try { fs.unlinkSync(tempPath); } catch (_) {}
+      return res.status(500).json({ error: `Failed to rename upload: ${renameErr.message}` });
+    }
+
+    // Store only the basename as file_path (the server knows where to find it).
+    try {
+      const existing = db.prepare('SELECT id, file_path, game_date, competition_id, team_id FROM videos WHERE file_path = ?').get(finalName);
       if (existing) {
         return res.json(existing);
       }
       const result = db.prepare(
         'INSERT INTO videos (file_path, game_date, competition_id, team_id) VALUES (?, ?, ?, ?)'
-      ).run(filePath, gameDate, competitionId, teamId);
-      thumbnails.enqueue({ id: result.lastInsertRowid, file_path: filePath });
-      res.json({ id: result.lastInsertRowid, file_path: filePath, game_date: gameDate, competition_id: competitionId, team_id: teamId });
+      ).run(finalName, gameDate, competitionId, teamId);
+      thumbnails.enqueue({ id: result.lastInsertRowid, file_path: finalName });
+      res.json({ id: result.lastInsertRowid, file_path: finalName, game_date: gameDate, competition_id: competitionId, team_id: teamId });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }
