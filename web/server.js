@@ -7,6 +7,7 @@ const Database = require('better-sqlite3');
 const multer = require('multer');
 const { createThumbnailService } = require('./thumbnails');
 const { createExportService } = require('./exports');
+const { canonicalVideoName: _canonicalVideoName } = require('./filename-helpers');
 
 // ---------------------------------------------------------------------------
 // Config
@@ -263,65 +264,22 @@ function getExt(filename) {
 }
 
 // ---------------------------------------------------------------------------
-// Canonical video filename helper
+// Canonical video filename helper (server-side wrapper — injects DB + fs)
 // ---------------------------------------------------------------------------
 
 /**
- * Sanitize a team name for use in a filename.
- * Collapses runs of non-alphanumeric chars to a single '-', trims edges.
- */
-function sanitizeTeamName(name) {
-  return name.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-/**
- * Remove a leading timestamp prefix (e.g. "1733500000000_") from a basename.
- */
-function stripTimestampPrefix(basename) {
-  return basename.replace(/^\d+_/, '');
-}
-
-/**
- * Compute a canonical video basename, de-collided against both the DB and
- * the filesystem.  Returns the final basename (no directory path).
- *
- * Convention:
- *   team + date  → '<TeamName>-<YYYY-MM-DD>[.<ext>]'
- *   team only    → '<TeamName>-<sanitized-original-basename-without-timestamp>[.<ext>]'
- *   date only    → 'game-<YYYY-MM-DD>[.<ext>]'
- *   neither      → 'upload-<Date.now()>[.<ext>]'
- *
- * Collisions (same base already in DB or on disk) append '-2', '-3', ...
+ * Compute a canonical video basename, de-collided against the DB and
+ * the filesystem.  Pure logic lives in ./filename-helpers.js.
  */
 function canonicalVideoName({ teamName, gameDate, originalBasename, ext }) {
-  let base;
-
-  if (teamName && gameDate) {
-    base = `${sanitizeTeamName(teamName)}-${gameDate}`;
-  } else if (teamName) {
-    const withoutTs = stripTimestampPrefix(path.basename(originalBasename, `.${ext}`));
-    const sanitized = withoutTs.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    base = `${sanitizeTeamName(teamName)}-${sanitized}`;
-  } else if (gameDate) {
-    base = `game-${gameDate}`;
-  } else {
-    // No team, no date — unique by timestamp, no de-collision needed
-    return `upload-${Date.now()}.${ext}`;
-  }
-
-  const inDb = (name) => !!db.prepare('SELECT 1 FROM videos WHERE file_path = ?').get(name);
-  const onDisk = (name) => fs.existsSync(path.join(VIDEO_DIR, name));
-
-  const primary = `${base}.${ext}`;
-  if (!inDb(primary) && !onDisk(primary)) return primary;
-
-  for (let i = 2; i < 10000; i++) {
-    const candidate = `${base}-${i}.${ext}`;
-    if (!inDb(candidate) && !onDisk(candidate)) return candidate;
-  }
-
-  // Extreme fallback (practically unreachable)
-  return `${base}-${Date.now()}.${ext}`;
+  return _canonicalVideoName({
+    teamName,
+    gameDate,
+    originalBasename,
+    ext,
+    inDb:   (name) => !!db.prepare('SELECT 1 FROM videos WHERE file_path = ?').get(name),
+    onDisk: (name) => fs.existsSync(path.join(VIDEO_DIR, name)),
+  });
 }
 
 const storage = multer.diskStorage({
