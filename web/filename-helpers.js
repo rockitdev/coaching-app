@@ -37,29 +37,42 @@ function stripTimestampPrefix(basename) {
 }
 
 /**
+ * Sanitize a sub-season / competition name for use in a filename.
+ * Same rules as sanitizeTeamName.
+ */
+function sanitizeSubSeason(name) {
+  return String(name).replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/**
  * Compute a canonical video basename, de-collided via caller-supplied checks.
  * Returns the final basename (no directory path).
  *
  * Convention:
- *   team + date  → '<TeamName>-<YYYY-MM-DD>[.<ext>]'
- *   team only    → '<TeamName>-<sanitized-original-basename-without-timestamp>[.<ext>]'
- *   date only    → 'game-<YYYY-MM-DD>[.<ext>]'
- *   neither      → 'upload-<Date.now()>[.<ext>]'
+ *   team + subSeason + date → '<TeamName>-<SubSeason>-<YYYY-MM-DD>[.<ext>]'
+ *   team + date             → '<TeamName>-<YYYY-MM-DD>[.<ext>]'
+ *   team only               → '<TeamName>-<sanitized-original-basename-without-timestamp>[.<ext>]'
+ *   date only               → 'game-<YYYY-MM-DD>[.<ext>]'
+ *   neither                 → 'upload-<Date.now()>[.<ext>]'
  *
  * Collisions (same base already returned true by inDb or onDisk) append
  * '-2', '-3', etc.
  *
  * @param {object} opts
  * @param {string|null}  opts.teamName       - Team name (may be null/empty)
+ * @param {string|null}  opts.subSeason      - Competition/sub-season name (may be null/empty)
  * @param {string|null}  opts.gameDate       - Raw game date from request body
  * @param {string}       opts.originalBasename - Original upload filename
  * @param {string}       opts.ext            - Lowercase file extension without dot
  * @param {function}     opts.inDb           - (name) => bool — collision check
  * @param {function}     opts.onDisk         - (name) => bool — collision check
  */
-function canonicalVideoName({ teamName, gameDate, originalBasename, ext, inDb, onDisk }) {
+function canonicalVideoName({ teamName, subSeason, gameDate, originalBasename, ext, inDb, onDisk }) {
   // Sanitize the date — rejects any traversal sequences or unexpected chars.
   const safeDate = sanitizeGameDate(gameDate);
+
+  // Sanitize sub-season — treat empty/null as absent.
+  const safeSubSeason = subSeason ? sanitizeSubSeason(subSeason) || null : null;
 
   // Build the extension suffix: omit the dot entirely when ext is empty to
   // avoid a trailing dot (e.g. "TASA-2026-11-15." → "TASA-2026-11-15").
@@ -68,7 +81,10 @@ function canonicalVideoName({ teamName, gameDate, originalBasename, ext, inDb, o
   let base;
 
   if (teamName && safeDate) {
-    base = `${sanitizeTeamName(teamName)}-${safeDate}`;
+    const teamPart = sanitizeTeamName(teamName);
+    base = safeSubSeason
+      ? `${teamPart}-${safeSubSeason}-${safeDate}`
+      : `${teamPart}-${safeDate}`;
   } else if (teamName) {
     const withoutTs = stripTimestampPrefix(path.basename(originalBasename, extSuffix));
     const sanitized = withoutTs.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -92,4 +108,4 @@ function canonicalVideoName({ teamName, gameDate, originalBasename, ext, inDb, o
   return `${base}-${Date.now()}${extSuffix}`;
 }
 
-module.exports = { sanitizeTeamName, sanitizeGameDate, stripTimestampPrefix, canonicalVideoName };
+module.exports = { sanitizeTeamName, sanitizeSubSeason, sanitizeGameDate, stripTimestampPrefix, canonicalVideoName };

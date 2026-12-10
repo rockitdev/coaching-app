@@ -271,9 +271,10 @@ function getExt(filename) {
  * Compute a canonical video basename, de-collided against the DB and
  * the filesystem.  Pure logic lives in ./filename-helpers.js.
  */
-function canonicalVideoName({ teamName, gameDate, originalBasename, ext }) {
+function canonicalVideoName({ teamName, subSeason, gameDate, originalBasename, ext }) {
   return _canonicalVideoName({
     teamName,
+    subSeason,
     gameDate,
     originalBasename,
     ext,
@@ -565,17 +566,24 @@ app.post('/api/upload', (req, res) => {
     const competitionId = req.body.competition_id ? parseInt(req.body.competition_id, 10) || null : null;
     const teamId = parseTeamId(req.body.team_id);
 
-    // Look up team name so we can build a human-readable canonical filename.
-    // (req.body fields are available here because multer has finished writing
-    // the temp file; they were NOT available inside multer's filename callback.)
+    // Look up team and competition names so we can build a human-readable
+    // canonical filename.  (req.body fields are available here because multer
+    // has finished writing the temp file; they were NOT available inside
+    // multer's filename callback.)
     const teamRow = teamId !== null
       ? db.prepare('SELECT name FROM teams WHERE id = ?').get(teamId)
       : null;
     const teamName = teamRow ? teamRow.name : null;
 
+    const competitionRow = competitionId !== null
+      ? db.prepare('SELECT name FROM competitions WHERE id = ?').get(competitionId)
+      : null;
+    const subSeason = competitionRow ? competitionRow.name : null;
+
     const ext = getExt(req.file.originalname);
     const finalName = canonicalVideoName({
       teamName,
+      subSeason,
       gameDate,
       originalBasename: req.file.originalname,
       ext,

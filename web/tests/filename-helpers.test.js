@@ -11,6 +11,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   sanitizeTeamName,
+  sanitizeSubSeason,
   sanitizeGameDate,
   stripTimestampPrefix,
   canonicalVideoName,
@@ -103,12 +104,87 @@ describe('stripTimestampPrefix', () => {
 });
 
 // ---------------------------------------------------------------------------
+// sanitizeSubSeason
+// ---------------------------------------------------------------------------
+describe('sanitizeSubSeason', () => {
+  test('replaces spaces with dashes', () => {
+    assert.equal(sanitizeSubSeason('Round 1'), 'Round-1');
+  });
+
+  test('collapses multiple non-alphanumeric chars to one dash', () => {
+    assert.equal(sanitizeSubSeason('Play-offs!!'), 'Play-offs');
+  });
+
+  test('trims leading/trailing dashes', () => {
+    assert.equal(sanitizeSubSeason(' -Playoffs- '), 'Playoffs');
+  });
+
+  test('handles empty string', () => {
+    assert.equal(sanitizeSubSeason(''), '');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // canonicalVideoName — no-collision helpers
 // ---------------------------------------------------------------------------
 const neverInDb   = () => false;
 const neverOnDisk = () => false;
 
-describe('canonicalVideoName — team + date', () => {
+describe('canonicalVideoName — team + subSeason + date', () => {
+  test('produces TeamName-SubSeason-YYYY-MM-DD.ext', () => {
+    const name = canonicalVideoName({
+      teamName: 'TASA U11',
+      subSeason: 'Regular season',
+      gameDate: '2026-11-15',
+      originalBasename: 'game.mp4',
+      ext: 'mp4',
+      inDb: neverInDb,
+      onDisk: neverOnDisk,
+    });
+    assert.equal(name, 'TASA-U11-Regular-season-2026-11-15.mp4');
+  });
+
+  test('sub-season with special chars is sanitized', () => {
+    const name = canonicalVideoName({
+      teamName: 'TASA',
+      subSeason: 'Play-offs (Round 1)',
+      gameDate: '2026-12-01',
+      originalBasename: 'game.mp4',
+      ext: 'mp4',
+      inDb: neverInDb,
+      onDisk: neverOnDisk,
+    });
+    assert.equal(name, 'TASA-Play-offs-Round-1-2026-12-01.mp4');
+  });
+
+  test('null subSeason falls back to team + date format', () => {
+    const name = canonicalVideoName({
+      teamName: 'TASA U11',
+      subSeason: null,
+      gameDate: '2026-11-15',
+      originalBasename: 'game.mp4',
+      ext: 'mp4',
+      inDb: neverInDb,
+      onDisk: neverOnDisk,
+    });
+    assert.equal(name, 'TASA-U11-2026-11-15.mp4');
+  });
+
+  test('empty-string subSeason falls back to team + date format', () => {
+    const name = canonicalVideoName({
+      teamName: 'TASA',
+      subSeason: '',
+      gameDate: '2026-11-15',
+      originalBasename: 'game.mp4',
+      ext: 'mp4',
+      inDb: neverInDb,
+      onDisk: neverOnDisk,
+    });
+    assert.equal(name, 'TASA-2026-11-15.mp4');
+  });
+});
+
+describe('canonicalVideoName — team + date (no subSeason)', () => {
   test('produces TeamName-YYYY-MM-DD.ext', () => {
     const name = canonicalVideoName({
       teamName: 'TASA U11',
